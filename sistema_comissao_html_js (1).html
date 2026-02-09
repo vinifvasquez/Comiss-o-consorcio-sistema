@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8">
+  <title>Sistema de Comissão</title>
+  <style>
+    body{font-family:Arial, sans-serif; margin:0; background:#f4f6f9}
+    header{background:#1f2937; color:#fff; padding:15px; text-align:center}
+    nav{display:flex; justify-content:center; gap:15px; padding:10px; background:#111827}
+    nav button{padding:10px 15px; border:none; border-radius:6px; cursor:pointer}
+    .container{padding:20px}
+    .screen{display:none}
+    .screen.active{display:block}
+    .card{background:#fff; padding:15px; border-radius:10px; margin-bottom:15px}
+    table{width:100%; border-collapse:collapse}
+    th,td{border:1px solid #ddd; padding:8px; text-align:center}
+    th{background:#e5e7eb}
+    input,select,button{padding:8px; border-radius:6px; border:1px solid #ccc}
+    .btn-danger{background:#dc2626; color:#fff}
+    .btn-primary{background:#2563eb; color:#fff}
+  </style>
+</head>
+<body>
+<header>
+  <h1>Sistema de Comissão (quantidade de meses + %)</h1>
+</header>
+<nav>
+  <button onclick="showScreen(1)">Tabelas de Comissão</button>
+  <button onclick="showScreen(2)">Vendas</button>
+  <button onclick="showScreen(3)">Resumo Mensal</button>
+</nav>
+
+<div class="container">
+
+<!-- 1° Tela -->
+<div id="screen1" class="screen active">
+  <div class="card">
+    <h2>Criar Tabela</h2>
+    <input type="text" id="nomeTabela" placeholder="Nome da tabela"><br><br>
+
+    <h3>Quantidade de meses</h3>
+    <input type="number" id="qtdMeses" placeholder="Ex: 6" min="1">
+    <button class="btn-primary" id="btnGerar">Gerar meses</button>
+
+    <div id="mesesContainer"></div>
+
+    <br>
+    <button class="btn-primary" id="btnSalvar">Salvar Tabela</button>
+  </div>
+
+  <div class="card">
+    <h3>Tabelas Cadastradas</h3>
+    <table>
+      <thead><tr><th>Nome</th><th>Qtd Meses</th><th>Ação</th></tr></thead>
+      <tbody id="tabelasBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 2° Tela -->
+<div id="screen2" class="screen">
+  <div class="card">
+    <h2>Criar Venda</h2>
+    <input type="number" id="valorVenda" placeholder="Valor da venda">
+    <input type="month" id="mesVenda">
+    <select id="selectTabela"></select>
+    <button class="btn-primary" id="btnVenda">Cadastrar Venda</button>
+  </div>
+
+  <div class="card">
+    <h3>Vendas Cadastradas</h3>
+    <table>
+      <thead><tr><th>Valor</th><th>Mês</th><th>Tabela</th><th>Ação</th></tr></thead>
+      <tbody id="vendasBody"></tbody>
+    </table>
+  </div>
+</div>
+
+<!-- 3° Tela -->
+<div id="screen3" class="screen">
+  <div class="card">
+    <h2>Resumo Mensal de Comissão</h2>
+    <table>
+      <thead><tr><th>Mês</th><th>Total Vendas</th><th>Comissão do Mês</th><th>Total Comissão no Mês</th></tr></thead>
+      <tbody id="resumoBody"></tbody>
+    </table>
+  </div>
+</div>
+
+</div>
+
+<script>
+// ===== Util =====
+const money = (v)=> v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+
+// ===== Estado =====
+let tabelas = [];
+let vendas = [];
+
+// ===== Elementos DOM =====
+const nomeTabelaEl = document.getElementById('nomeTabela');
+const qtdMesesEl = document.getElementById('qtdMeses');
+const mesesContainerEl = document.getElementById('mesesContainer');
+const tabelasBodyEl = document.getElementById('tabelasBody');
+const selectTabelaEl = document.getElementById('selectTabela');
+const valorVendaEl = document.getElementById('valorVenda');
+const mesVendaEl = document.getElementById('mesVenda');
+const vendasBodyEl = document.getElementById('vendasBody');
+const resumoBodyEl = document.getElementById('resumoBody');
+
+// ===== Navegação =====
+function showScreen(n){
+  document.querySelectorAll('.screen').forEach(s=>s.classList.remove('active'));
+  document.getElementById('screen'+n).classList.add('active');
+  if(n===3) renderResumo();
+}
+
+// ===== Tabelas =====
+function gerarMeses(){
+  const qtd = parseInt(qtdMesesEl.value);
+  if(!qtd || qtd < 1){ alert('Informe a quantidade de meses'); return; }
+
+  mesesContainerEl.innerHTML = '<h3>Percentual por mês</h3>';
+
+  for(let i=1;i<=qtd;i++){
+    const div = document.createElement('div');
+    div.style.margin = '6px 0';
+    div.innerHTML = `Mês ${i}: <input type="number" id="mes_${i}" placeholder="%" style="width:80px">`;
+    mesesContainerEl.appendChild(div);
+  }
+}
+
+function saveTabela(){
+  const nome = nomeTabelaEl.value.trim();
+  const qtd = parseInt(qtdMesesEl.value);
+
+  if(!nome || !qtd){ alert('Preencha o nome e quantidade de meses'); return; }
+
+  let meses = [];
+  for(let i=1;i<=qtd;i++){
+    const input = document.getElementById('mes_'+i);
+    if(!input){ alert('Campos de meses não foram gerados corretamente'); return; }
+    const val = parseFloat(input.value);
+    if(isNaN(val)){ alert('Preencha todos os percentuais'); return; }
+    meses.push({num:i, perc:val});
+  }
+
+  tabelas.push({nome, meses});
+
+  mesesContainerEl.innerHTML='';
+  nomeTabelaEl.value='';
+  qtdMesesEl.value='';
+
+  renderTabelas();
+  updateSelect();
+}
+
+function renderTabelas(){
+  tabelasBodyEl.innerHTML='';
+  tabelas.forEach((t,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${t.nome}</td><td>${t.meses.length}</td><td><button class='btn-danger'>Excluir</button></td>`;
+    tr.querySelector('button').onclick = ()=>delTabela(i);
+    tabelasBodyEl.appendChild(tr);
+  });
+}
+
+function delTabela(i){
+  tabelas.splice(i,1);
+  renderTabelas();
+  updateSelect();
+}
+
+function updateSelect(){
+  selectTabelaEl.innerHTML='';
+  tabelas.forEach((t,i)=>{
+    const opt = document.createElement('option');
+    opt.value = i;
+    opt.textContent = t.nome;
+    selectTabelaEl.appendChild(opt);
+  });
+}
+
+// ===== Vendas =====
+function addVenda(){
+  const valor = parseFloat(valorVendaEl.value);
+  const mes = mesVendaEl.value;
+  const tabela = parseInt(selectTabelaEl.value);
+
+  if(!valor || !mes || isNaN(tabela)){
+    alert('Preencha tudo'); return;
+  }
+
+  vendas.push({valor, mes, tabela});
+  renderVendas();
+}
+
+function renderVendas(){
+  vendasBodyEl.innerHTML='';
+  vendas.forEach((v,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `<td>${money(v.valor)}</td><td>${v.mes}</td><td>${tabelas[v.tabela]?.nome||''}</td><td><button class='btn-danger'>Excluir</button></td>`;
+    tr.querySelector('button').onclick = ()=>delVenda(i);
+    vendasBodyEl.appendChild(tr);
+  });
+}
+
+function delVenda(i){
+  vendas.splice(i,1);
+  renderVendas();
+}
+
+// ===== Resumo =====
+function renderResumo(){
+  let mapa = {};
+
+  vendas.forEach(v=>{
+    const tabela = tabelas[v.tabela];
+    if(!tabela) return;
+
+    const [ano, mesBase] = v.mes.split('-').map(Number);
+
+    tabela.meses.forEach((m,idx)=>{
+      let anoCalc = ano;
+      let mesCalc = mesBase + idx;
+
+      if(mesCalc > 12){
+        anoCalc += Math.floor((mesCalc-1)/12);
+        mesCalc = ((mesCalc-1)%12)+1;
+      }
+
+      const mesKey = `${anoCalc}-${String(mesCalc).padStart(2,'0')}`;
+
+      if(!mapa[mesKey]) mapa[mesKey]={total:0, comissao:0};
+
+      const com = v.valor * m.perc / 100;
+      mapa[mesKey].comissao += com;
+
+      // ✅ total de vendas SOMENTE no mês da venda
+      if(idx === 0){
+        mapa[mesKey].total += v.valor;
+      }
+    });
+  });
+
+  const mesesOrdenados = Object.keys(mapa).sort();
+
+  resumoBodyEl.innerHTML='';
+
+  mesesOrdenados.forEach(mes=>{
+    const acumuladoMes = mapa[mes].comissao;
+
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${mes}</td>
+      <td>${money(mapa[mes].total)}</td>
+      <td>${money(mapa[mes].comissao)}</td>
+      <td>${money(acumuladoMes)}</td>
+    `;
+    resumoBodyEl.appendChild(tr);
+  });
+}
+
+// ===== Eventos =====
+document.getElementById('btnGerar').addEventListener('click', gerarMeses);
+document.getElementById('btnSalvar').addEventListener('click', saveTabela);
+document.getElementById('btnVenda').addEventListener('click', addVenda);
+
+</script>
+</body>
+</html>
